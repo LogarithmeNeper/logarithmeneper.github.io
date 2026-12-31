@@ -125,7 +125,7 @@
 <body>
 <div class="title">
   <h1>2026 sur une carte</h1>
-  <p>Cliquer sur une épingle pour faire apparaître le souvenir. La liste déroulante centre la carte sur un lieu, la frise du bas filtre par mois.</p>
+  <p>Cliquer sur une épingle pour faire apparaître la photo ou vidéo. Filtrer par date en bas, ou filtrer par lieu ci-dessous.</p>
   <div class="tools" id="tools">
     <select id="placeSel" aria-label="Lieu"></select>
   </div>
@@ -397,7 +397,7 @@ tl.append(tlAll, track);
 tlBox.appendChild(tl);
 tlBox.hidden = !pins.some(p => p.month);
 
-/* Music toggle */
+/* Music toggle 
 if (hasMusic) {
   const sb = el("button", "chip", "\u266A Musique activée");
   sb.type = "button";
@@ -408,6 +408,7 @@ if (hasMusic) {
   });
   document.getElementById("tools").appendChild(sb);
 }
+*/
 
 function refresh(){
   pins.forEach(p => {
