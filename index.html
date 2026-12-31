@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026 sur une carte</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{
+    --ink:#1f2a33; --paper:#fbfaf7; --pin:#e4572e; --pin-ring:#fff;
+    --font: "Iowan Old Style","Palatino Linotype",Georgia,serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font-family:var(--font);color:var(--ink);background:var(--paper)}
+  #map{position:absolute;inset:0}
+  .title{
+    position:absolute;z-index:1000;top:14px;right:14px;
+    width:320px;max-width:calc(100% - 28px);max-height:calc(100% - 150px);
+    display:flex;flex-direction:column;
+    background:var(--paper);padding:10px 14px 12px;border-radius:4px;
+    box-shadow:0 2px 10px rgba(0,0,0,.18);
+  }
+  .title h1{margin:0;font-size:1.25rem;font-weight:600;letter-spacing:.01em;text-align:right}
+  .title p{margin:2px 0 0;font-size:.85rem;opacity:.7;text-align:right}
+  .tools{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px}
+  .tools select{
+    flex:1;min-width:0;font:inherit;font-size:.9rem;color:var(--ink);background:#fff;
+    border:1px solid #c9c4b8;border-radius:6px;padding:5px 8px;
+  }
+  /* month timeline */
+  .timeline{
+    position:absolute;z-index:1000;left:14px;right:70px;bottom:34px;
+    display:flex;justify-content:center;pointer-events:none;
+  }
+  .timeline[hidden]{display:none}
+  .tl{
+    pointer-events:auto;display:flex;align-items:center;gap:6px;max-width:100%;overflow-x:auto;
+    background:var(--paper);padding:8px 12px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.22);
+  }
+  .tl-all{
+    flex:none;font:inherit;font-size:.85rem;color:var(--ink);background:#fff;cursor:pointer;
+    border:1px solid #c9c4b8;border-radius:999px;padding:4px 12px;margin-right:4px;
+  }
+  .tl-all[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .tl-track{position:relative;display:flex}
+  .tl-track::before{content:"";position:absolute;left:22px;right:22px;top:13px;height:2px;background:#d6d1c4}
+  .tl-month{
+    position:relative;flex:none;width:46px;padding:4px 0 2px;border:0;background:none;
+    font:inherit;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;
+  }
+  .tl-month:disabled{cursor:default}
+  .tl-dot{
+    width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:.7rem;font-weight:600;line-height:1;color:#fff;background:var(--pin);border:2px solid var(--paper);
+    transition:transform .12s;
+  }
+  .tl-month:disabled .tl-dot{width:8px;height:8px;margin:5px 0;background:#cfc9ba;font-size:0}
+  .tl-month:not(:disabled):hover .tl-dot{transform:scale(1.15)}
+  .tl-month[aria-pressed="true"] .tl-dot{background:var(--ink);transform:scale(1.3)}
+  .tl-label{font-size:.75rem;opacity:.75}
+  .tl-month:disabled .tl-label{opacity:.35}
+  .tl-month[aria-pressed="true"] .tl-label{opacity:1;font-weight:700}
+  .tl-month:focus-visible,.tl-all:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+  .chip{
+    font:inherit;font-size:.85rem;color:var(--ink);background:#fff;cursor:pointer;
+    border:1px solid #c9c4b8;border-radius:999px;padding:4px 12px;
+  }
+  .chip:hover:not(:disabled){border-color:var(--ink)}
+  .chip:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+  .chip:disabled{opacity:.35;cursor:default}
+  .chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+
+  /* pins */
+  .pin{
+    width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+    background:var(--pin);border:3px solid var(--pin-ring);
+    box-shadow:0 2px 6px rgba(0,0,0,.35);
+  }
+  .pin::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--pin-ring)}
+  .leaflet-marker-icon:focus-visible .pin{outline:3px solid var(--ink);outline-offset:2px}
+
+  /* photo frame popup */
+  .leaflet-popup-content-wrapper{
+    background:var(--paper);border-radius:3px;padding:0;
+    box-shadow:0 6px 22px rgba(0,0,0,.3);
+    max-width: 600px;
+  }
+  .leaflet-popup-content{margin:0}
+  .leaflet-popup-tip{background:var(--paper)}
+  .frame
+    {
+      padding:10px 10px 12px;
+      width: 560px;
+      height: auto;
+    }
+  .frame .media{display:block;width:100%;height:auto;max-height:max(200px,min(100vh - 240px,640px));object-fit:contain;background:#222}
+  .frame .when{margin:10px 2px 0;font-size:.8rem;opacity:.65}
+  .frame .what{margin:2px 2px 0;font-size:1.05rem;font-weight:600;line-height:1.25}
+  .frame .note{margin:4px 2px 0;font-size:.9rem;line-height:1.4}
+  a.leaflet-popup-close-button{color:var(--ink)!important}
+  .frame{max-width:calc(100vw - 70px)}
+  .frame img.zoomable{cursor:zoom-in}
+  .frame img.zoomable:focus-visible{outline:3px solid var(--pin);outline-offset:-3px}
+
+  /* enlarged photo */
+  .lightbox{
+    position:fixed;inset:0;z-index:3000;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:12px;padding:16px;
+    background:rgba(10,12,14,.92);cursor:zoom-out;
+  }
+  .lightbox[hidden]{display:none}
+  .lightbox img{max-width:96vw;max-height:calc(100vh - 90px);object-fit:contain;box-shadow:0 8px 40px rgba(0,0,0,.6)}
+  .lightbox .lbcap{margin:0;color:#f2efe8;font-size:.95rem;text-align:center}
+  .lightbox .lbclose{
+    position:absolute;top:12px;right:14px;width:44px;height:44px;border:0;border-radius:50%;
+    font:inherit;font-size:1.8rem;line-height:1;color:#fff;background:rgba(255,255,255,.14);cursor:pointer;
+  }
+  .lightbox .lbclose:hover{background:rgba(255,255,255,.28)}
+  .lightbox .lbclose:focus-visible{outline:3px solid #fff;outline-offset:2px}
+
+  @media (max-width:480px){ .frame{width:220px} }
+</style>
+</head>
+<body>
+<div class="title">
+  <h1>2026 sur une carte</h1>
+  <p>Cliquer sur une épingle pour faire apparaître le souvenir. La liste déroulante centre la carte sur un lieu, la frise du bas filtre par mois.</p>
+  <div class="tools" id="tools">
+    <select id="placeSel" aria-label="Lieu"></select>
+  </div>
+</div>
+<div class="timeline" id="timeline" aria-label="Frise des mois"></div>
+<div id="map"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="photos/memories.js"></script>
+<script>
+/* The pins live in photos/memories.js (edit that file, not this one).
+   Photos are looked up in the same photos/ folder. */
+const MEMORIES = window.MEMORIES || [];
+const PHOTO_DIR = "photos/";
+
+/* Order of the "Tous les lieux" drop-down.
+   Leave empty [] for alphabetical order, or list the names exactly as written in "places", e.g.
+   const PLACE_ORDER = ["France", "Paris", "Boston", "USA"];
+   Names you don't list are added afterwards in alphabetical order. */
+const PLACE_ORDER = [];
+
+/* Automatic zoom: the map always fits the pins on screen; these are only the closest it may get
+   (matters when there is a single pin, or pins very close together). 19 = street level. */
+const MAX_ZOOM_PLACE = 15;   // after choosing a place in the drop-down
+const MAX_ZOOM_OTHER = 14;   // after choosing a month, or "Toute l'année"
+if (!MEMORIES.length) {
+  document.querySelector(".title p").textContent =
+    "Aucune photo trouvée, vérifiez que le fichier memories.js est présent dans le dossier photos.";
+}
+
+const map = L.map("map", { worldCopyJump: true, zoomControl: false });
+L.control.zoom({ zoomInTitle: "Zoom avant", zoomOutTitle: "Zoom arrière" }).addTo(map);
+const esri = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+const esriAttr = "Fonds de carte &copy; Esri";
+const street = L.tileLayer(esri + "World_Street_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: esriAttr });
+const satellite = L.tileLayer(esri + "World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: esriAttr });
+const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+  maxZoom: 17, attribution: "&copy; OpenStreetMap contributors, SRTM | OpenTopoMap"
+});
+street.addTo(map);
+L.control.layers({ "Plan": street, "Satellite": satellite, "Relief": topo }, null, { position: "bottomright" }).addTo(map);
+
+const icon = L.divIcon({
+  className: "", html: '<div class="pin"></div>',
+  iconSize: [30, 30], iconAnchor: [8, 30], popupAnchor: [7, -30]
+});
+
+function placeholder(text){
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="400">' +
+    '<rect width="100%" height="100%" fill="#d9d4c7"/>' +
+    '<text x="50%" y="50%" font-family="Georgia,serif" font-size="28" fill="#6b6556" ' +
+    'text-anchor="middle" dominant-baseline="middle">' + text.replace(/[&<>]/g, " ") + '</text></svg>';
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+const isVideo = f => /\.(mp4|m4v|webm|mov|ogv)$/i.test(f || "");
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+};
+
+/* Enlarged photo: click a picture in a popup to see it full screen */
+const lightbox = el("div", "lightbox");
+lightbox.hidden = true;
+lightbox.setAttribute("role", "dialog");
+lightbox.setAttribute("aria-modal", "true");
+const lbImg = el("img"), lbCap = el("p", "lbcap"), lbClose = el("button", "lbclose", "\u00D7");
+lbClose.type = "button"; lbClose.setAttribute("aria-label", "Fermer");
+lightbox.append(lbImg, lbCap, lbClose);
+document.body.appendChild(lightbox);
+let lbFrom = null;
+function openLightbox(img, caption){
+  lbFrom = img;
+  lbImg.src = img.currentSrc || img.src;
+  lbImg.alt = img.alt;
+  lbCap.textContent = caption;
+  lightbox.hidden = false;
+  lbClose.focus();
+}
+function closeLightbox(){
+  lightbox.hidden = true;
+  lbImg.removeAttribute("src");
+  if (lbFrom && document.contains(lbFrom)) lbFrom.focus();
+}
+lightbox.addEventListener("click", closeLightbox);
+document.addEventListener("keydown", e => {            // Esc closes the photo, not the popup behind it
+  if (!lightbox.hidden && e.key === "Escape") { e.stopPropagation(); closeLightbox(); }
+}, true);
+
+/* Music: one shared player. Starts when a pin with "music" opens, stops when it closes. */
+const player = new Audio();
+player.loop = true;
+let musicOn = true, currentMusic = null;
+function playMusic(){ if (musicOn && currentMusic) player.play().catch(() => {}); }
+
+/* Frame sizing: tall photos get a narrower frame so they show whole without side bars */
+const frameBaseW = () => Math.min(innerWidth <= 480 ? 220 : 560, innerWidth - 70);
+function sizeFrame(frame, w, h){
+  if (!w || !h) return false;
+  const maxH = Math.max(200, Math.min(innerHeight - 240, 640));        // same cap as in the CSS
+  const imgW = frameBaseW() - 20;
+  const target = imgW * h / w > maxH ? Math.max(220, Math.round(maxH * w / h) + 20) : frameBaseW();
+  if (frame.style.width === target + "px") return false;
+  frame.style.width = target + "px";
+  return true;
+}
+
+/* Preloading: photos are fetched and decoded quietly in the background, so a pin opens instantly */
+const preloaded = new Map();                                            // file -> Image
+function preload(file){
+  if (!file || isVideo(file)) return null;
+  if (!preloaded.has(file)) {
+    const im = new Image();
+    im.decoding = "async";
+    im.src = PHOTO_DIR + file;
+    preloaded.set(file, im);
+  }
+  return preloaded.get(file);
+}
+const videoSizes = new Map();               // file -> [width, height]
+function knownSize(file){
+  if (videoSizes.has(file)) return videoSizes.get(file);
+  const im = preloaded.get(file);
+  return im && im.complete && im.naturalWidth ? [im.naturalWidth, im.naturalHeight] : [0, 0];
+}
+function preloadAll(){
+  const queue = pins.map(p => p.m.media || p.m.photo).filter(f => f && !isVideo(f));
+  let running = 0;
+  (function pump(){
+    while (running < 2 && queue.length) {
+      const im = preload(queue.shift());
+      if (!im) continue;
+      running++;
+      const done = () => { running--; pump(); };
+      (im.decode ? im.decode() : Promise.resolve()).then(done, done);
+    }
+  })();
+}
+
+function buildPopup(m){
+  const frame = el("div", "frame");
+  const file = m.media || m.photo;           // "photo" still works for older entries
+  const src = file ? PHOTO_DIR + file : "";
+  const fallback = placeholder(m.title);
+  let media;
+  if (isVideo(file)) {
+    media = el("video", "media");
+    media.controls = true; media.playsInline = true; media.preload = "metadata";
+    media.src = src;
+    media.addEventListener("play", () => player.pause());     // video sound wins over music
+    media.addEventListener("pause", playMusic);
+    media.addEventListener("ended", playMusic);
+    media.addEventListener("error", () => {
+      const img = el("img", "media"); img.alt = m.title; img.src = fallback;
+      media.replaceWith(img);
+    });
+  } else {
+    media = el("img", "media");
+    media.alt = m.title; media.decoding = "async"; media.src = src;
+    media.addEventListener("error", () => {
+      media.src = fallback;
+      media.classList.remove("zoomable"); media.removeAttribute("role"); media.removeAttribute("tabindex"); media.removeAttribute("title");
+    }, { once: true });
+    if (src) {
+      media.classList.add("zoomable");
+      media.tabIndex = 0; media.title = "Agrandir";
+      media.setAttribute("role", "button");
+      const open = () => { if (media.classList.contains("zoomable")) openLightbox(media, m.title + (m.date ? " \u00B7 " + m.date : "")); };
+      media.addEventListener("click", open);
+      media.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    }
+  }
+  sizeFrame(frame, ...knownSize(file));        // size known already (preloaded): popup opens at its final size
+  const fitFrame = (w, h) => {                 // otherwise resize once the photo/video has loaded
+    if (isVideo(file) && w && h) videoSizes.set(file, [w, h]);   // the rebuilt popup is then sized at once
+    if (sizeFrame(frame, w, h)) {
+      const pin = pins.find(p => p.m === m);
+      if (pin) pin.marker.getPopup().update();
+    }
+  };
+  media.addEventListener(isVideo(file) ? "loadedmetadata" : "load",
+    () => fitFrame(media.videoWidth || media.naturalWidth, media.videoHeight || media.naturalHeight));
+  frame.append(media, el("p", "when", m.date), el("p", "what", m.title));
+  if (m.note) frame.append(el("p", "note", m.note));
+  return frame;
+}
+
+const MONTHS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const MONTHS_SHORT = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
+const MONTH_RE = [
+  "janvier|janv|january|jan", "fevrier|fevr|fev|february|feb", "mars|march|mar", "avril|avr|april|apr",
+  "mai|may", "juin|june|jun", "juillet|juil|july|jul", "aout|aou|august|aug",
+  "septembre|sept|sep|september", "octobre|oct|october", "novembre|nov|november", "decembre|dec|december"
+].map(p => new RegExp("(^|[^a-z])(" + p + ")([^a-z]|$)"));
+function monthOf(d){   // "Juin", "juil.", "14 juillet 2026", "2026-06-14", "14/06/2026" -> 6 ; 0 = unknown
+  d = String(d || "");
+  let m = /^(\d{4})-(\d{1,2})/.exec(d) || /^\d{1,2}[\/.-](\d{1,2})[\/.-]\d{2,4}$/.exec(d);
+  if (m) return +m[m.length - 1];
+  const t = d.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return MONTH_RE.findIndex(re => re.test(t)) + 1;
+}
+
+let hasMusic = false;
+const pins = [];                           // { m, marker, month, places }
+MEMORIES.forEach(m => {
+  const marker = L.marker([m.lat, m.lng], { icon, title: m.title, alt: m.title })
+    .bindPopup(() => buildPopup(m), { maxWidth: 600, autoPanPadding: [30, 30] });
+  if (m.music) {
+    hasMusic = true;
+    marker.on("popupopen", () => {
+      currentMusic = m.music;
+      player.src = PHOTO_DIR + m.music;
+      playMusic();
+    });
+  }
+  marker.on("popupclose", () => { player.pause(); currentMusic = null; });
+  marker.on("mouseover", () => preload(m.media || m.photo));
+  const pin = { m, marker, month: monthOf(m.date), places: m.places || [] };
+  pins.push(pin);
+});
+
+/* ---- filters + view ---- */
+let activePlace = null, activeMonth = 0;   // 0 = all months
+const visible = p => !activeMonth || p.month === activeMonth;
+const inPlace = p => !activePlace || p.places.includes(activePlace);
+
+function fit(){
+  const pts = pins.filter(p => visible(p) && inPlace(p)).map(p => [p.m.lat, p.m.lng]);
+  if (!pts.length) { if (!pins.length) map.setView([20, 0], 2); return; }
+  const wide = innerWidth > 700;                       // keep pins clear of the top-right panel and the bottom timeline
+  map.fitBounds(pts, {
+    paddingTopLeft: wide ? [60, 60] : [40, 170],
+    paddingBottomRight: wide ? [370, 110] : [40, 110],
+    maxZoom: activePlace ? MAX_ZOOM_PLACE : MAX_ZOOM_OTHER
+  });
+}
+
+/* Place picker: every name used in "places" (cities and countries), in PLACE_ORDER then alphabetical */
+const placeSel = document.getElementById("placeSel");
+const allNames = [...new Set(pins.flatMap(p => p.places))];
+const names = [
+  ...PLACE_ORDER.filter(n => allNames.includes(n)),
+  ...allNames.filter(n => !PLACE_ORDER.includes(n)).sort((x, y) => x.localeCompare(y, "fr"))
+];
+placeSel.appendChild(new Option("Tous les lieux", ""));
+names.forEach(n => placeSel.appendChild(new Option(n, n)));
+placeSel.hidden = !names.length;
+placeSel.addEventListener("change", () => { activePlace = placeSel.value || null; map.closePopup(); refresh(); });
+
+/* Month timeline */
+const tlBox = document.getElementById("timeline");
+const tl = el("div", "tl");
+const tlAll = el("button", "tl-all", "Toute l'année");
+tlAll.type = "button";
+tlAll.addEventListener("click", () => { activeMonth = 0; map.closePopup(); refresh(); });
+const track = el("div", "tl-track");
+const monthBtns = [];
+for (let mo = 1; mo <= 12; mo++) {
+  const count = pins.filter(p => p.month === mo).length;
+  const b = el("button", "tl-month");
+  b.type = "button"; b.disabled = !count;
+  b.title = count ? count + (count > 1 ? " souvenirs" : " souvenir") : "Aucun souvenir";
+  b.append(el("span", "tl-dot", count ? String(count) : ""), el("span", "tl-label", MONTHS_SHORT[mo - 1]));
+  b.addEventListener("click", () => { activeMonth = activeMonth === mo ? 0 : mo; map.closePopup(); refresh(); });
+  track.appendChild(b); monthBtns[mo] = b;
+}
+tl.append(tlAll, track);
+tlBox.appendChild(tl);
+tlBox.hidden = !pins.some(p => p.month);
+
+/* Music toggle */
+if (hasMusic) {
+  const sb = el("button", "chip", "\u266A Musique activée");
+  sb.type = "button";
+  sb.addEventListener("click", () => {
+    musicOn = !musicOn;
+    sb.textContent = musicOn ? "\u266A Musique activée" : "\u266A Musique coupée";
+    if (musicOn) playMusic(); else player.pause();
+  });
+  document.getElementById("tools").appendChild(sb);
+}
+
+function refresh(){
+  pins.forEach(p => {
+    const on = visible(p);
+    if (on && !map.hasLayer(p.marker)) p.marker.addTo(map);
+    if (!on && map.hasLayer(p.marker)) map.removeLayer(p.marker);
+  });
+  [...placeSel.options].forEach(o => {
+    o.disabled = !!o.value && !pins.some(p => visible(p) && p.places.includes(o.value));
+  });
+  tlAll.setAttribute("aria-pressed", String(activeMonth === 0));
+  monthBtns.forEach((b, mo) => b.setAttribute("aria-pressed", String(mo === activeMonth)));
+  fit();
+}
+
+refresh();
+setTimeout(preloadAll, 600);
+</script>
+</body>
+</html>
